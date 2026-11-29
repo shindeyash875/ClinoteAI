@@ -138,3 +138,13 @@
 **Consequences** — Evidence links can play distinct statements on a short live clip. Unreliable alignment stays visibly untimed. The database format and older drafts remain compatible.
 
 **Alternatives considered** — Divide the clip evenly or treat text position as audio time. Either would attach invented times to evidence.
+
+## ADR · Preserve approved wording in exports and read-aloud
+
+**Context** — The V1 print preview assembled HTML from case data. Browser-side substitutions could change the meaning of already approved report text.
+
+**Decision** — Escape case-derived text in the print window and gate local exports on approved revisions. In family and shared views, use the stored report locale and approved text for display and speech. Prefer a matching on-device voice and keep the existing server audio path for approved Hindi family reports.
+
+**Consequences** — Unsupported translations remain unavailable until they have their own review and release workflow. The appearance and placement of application controls are retained.
+
+**Alternatives considered** — Translate shared content in the browser or choose a fallback voice from another language. Either could misrepresent what was approved.

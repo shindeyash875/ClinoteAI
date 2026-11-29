@@ -478,6 +478,7 @@ function ReportPanel({
       {/* Family Audio Read-Aloud */}
       {family?.status === "released" && (
         <FamilyAudio
+          locale={family.locale}
           providerAvailable={liveAvailable}
           path={`/api/v1${path}/${family.id}/speech`}
           text={family.sections.map((row) => `${row.label}। ${row.value}`).join("\n")}

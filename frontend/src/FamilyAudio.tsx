@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
-import { SUPPORTED_LANGUAGES, translateClinicalTerm } from "./multilingual";
+import { findLocalVoice, languageForReport } from "./multilingual";
 
 export function FamilyAudio({
   text,
   path,
   providerAvailable,
-  onLanguageChange,
+  locale,
 }: {
   text: string;
   path: string;
   providerAvailable: boolean;
-  onLanguageChange?: (langCode: string) => void;
+  locale: string;
 }) {
-  const [selectedLang, setSelectedLang] = useState<string>("hi");
   const [voice, setVoice] = useState<SpeechSynthesisVoice>();
   const [audio, setAudio] = useState<Blob>();
   const [url, setUrl] = useState("");
@@ -20,19 +19,11 @@ export function FamilyAudio({
   const [error, setError] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
 
-  const currentLangObj = SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang) || SUPPORTED_LANGUAGES[0];
+  const currentLangObj = languageForReport(locale);
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
-    const refresh = () => {
-      const voices = window.speechSynthesis.getVoices();
-      const code = currentLangObj.code;
-      // Search for specific language voice (e.g. hi-IN, mr-IN, ta-IN, etc.)
-      const matched = voices.find(
-        (item) => new RegExp(`^${code}(?:-|$)`, "i").test(item.lang) || item.lang.toLowerCase().includes(code)
-      ) || voices.find((item) => item.localService && /^hi(?:-|$)/i.test(item.lang));
-      setVoice(matched);
-    };
+    const refresh = () => setVoice(findLocalVoice(locale));
 
     refresh();
     window.speechSynthesis.addEventListener("voiceschanged", refresh);
@@ -40,7 +31,7 @@ export function FamilyAudio({
       window.speechSynthesis.removeEventListener("voiceschanged", refresh);
       window.speechSynthesis.cancel();
     };
-  }, [currentLangObj]);
+  }, [locale]);
 
   useEffect(() => {
     if (!audio) return;
@@ -49,22 +40,12 @@ export function FamilyAudio({
     return () => URL.revokeObjectURL(next);
   }, [audio]);
 
-  function handleLanguageSelect(code: string) {
-    window.speechSynthesis.cancel();
-    setIsPlaying(false);
-    setUrl("");
-    setAudio(undefined);
-    setSelectedLang(code);
-    if (onLanguageChange) onLanguageChange(code);
-  }
-
   async function read() {
     setError("");
-    const translatedText = selectedLang === "hi" ? text : translateClinicalTerm(text, selectedLang);
 
     if (voice) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(translatedText);
+      const utterance = new SpeechSynthesisUtterance(text);
       utterance.voice = voice;
       utterance.lang = currentLangObj.bcp47;
       utterance.onstart = () => setIsPlaying(true);
@@ -122,10 +103,10 @@ export function FamilyAudio({
           <span className="text-[11px] font-semibold text-slate-400">Language:</span>
           <select
             className="text-xs !py-1 !px-2.5 font-medium"
-            value={selectedLang}
-            onChange={(e) => handleLanguageSelect(e.target.value)}
+            value={currentLangObj.code}
+            disabled
           >
-            {SUPPORTED_LANGUAGES.map((lang) => (
+            {[currentLangObj].map((lang) => (
               <option key={lang.code} value={lang.code}>
                 {lang.flag} {lang.nativeName} ({lang.name})
               </option>

@@ -19,7 +19,19 @@ function formatMs(ms: number | null): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+function escapeHtml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+
+function canExport(review: ReviewExportData): boolean {
+  if (review.status === "approved") return true;
+  window.alert("Approve this revision before exporting it.");
+  return false;
+}
+
 export function exportNoteAsPdf(review: ReviewExportData) {
+  if (!canExport(review)) return;
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
     alert("Please allow popups to open the printable PDF view.");
@@ -43,7 +55,7 @@ export function exportNoteAsPdf(review: ReviewExportData) {
       const citationsHtml = field.citations
         .map((c) => {
           const seg = segmentsMap.get(c.segmentId);
-          return `<div style="font-size: 11px; color: #0d9488; margin-top: 2px;">• Verbatim: “${c.quote}” (at ${formatMs(
+          return `<div style="font-size: 11px; color: #0d9488; margin-top: 2px;">• Verbatim: “${escapeHtml(c.quote)}” (at ${formatMs(
             seg?.startMs ?? null
           )})</div>`;
         })
@@ -52,10 +64,10 @@ export function exportNoteAsPdf(review: ReviewExportData) {
       return `
       <div style="margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;">
         <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.05em;">
-          ${field.key.replaceAll("_", " ")}
+          ${escapeHtml(field.key.replaceAll("_", " "))}
         </div>
         <div style="font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px;">
-          ${val}
+          ${escapeHtml(val)}
         </div>
         ${citationsHtml}
       </div>
@@ -66,18 +78,19 @@ export function exportNoteAsPdf(review: ReviewExportData) {
   const observationsHtml = (review.additionalObservations ?? [])
     .map((obs) => {
       const seg = segmentsMap.get(obs.segmentId);
-      return `<li style="margin-bottom: 6px;">“${obs.quote}” <span style="color: #0d9488; font-size: 11px;">(${formatMs(
+      return `<li style="margin-bottom: 6px;">“${escapeHtml(obs.quote)}” <span style="color: #0d9488; font-size: 11px;">(${formatMs(
         seg?.startMs ?? null
       )})</span></li>`;
     })
     .join("");
 
+  printWindow.opener = null;
   printWindow.document.write(`
     <!doctype html>
     <html>
       <head>
         <meta charset="utf-8" />
-        <title>CliNote AI Operative Note - Case ${review.case.id.slice(0, 8)}</title>
+        <title>CliNote AI Operative Note - Case ${escapeHtml(review.case.id.slice(0, 8))}</title>
         <style>
           @page { size: A4; margin: 20mm; }
           body {
@@ -169,11 +182,11 @@ export function exportNoteAsPdf(review: ReviewExportData) {
         </div>
 
         <div class="meta-grid">
-          <div><strong>Case:</strong> ${review.case.title}</div>
-          <div><strong>Case ID:</strong> ${review.case.id}</div>
+          <div><strong>Case:</strong> ${escapeHtml(review.case.title)}</div>
+          <div><strong>Case ID:</strong> ${escapeHtml(review.case.id)}</div>
           <div><strong>Revision:</strong> ${review.revision} (${review.status.toUpperCase()})</div>
-          <div><strong>Capture Phase:</strong> ${review.case.captureContext}</div>
-          <div><strong>Created:</strong> ${dateStr}</div>
+          <div><strong>Capture Phase:</strong> ${escapeHtml(review.case.captureContext)}</div>
+          <div><strong>Created:</strong> ${escapeHtml(dateStr)}</div>
           <div><strong>Source Clips:</strong> ${review.segments.length} verified excerpts</div>
         </div>
 
@@ -205,7 +218,39 @@ export function exportNoteAsPdf(review: ReviewExportData) {
   printWindow.document.close();
 }
 
+function exportFieldText(value: Field["value"]): string {
+  if (value === null) return "Not documented";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return value;
+}
+
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (const word of paragraph.trim().split(/\s+/)) {
+      const joined = line ? line + " " + word : word;
+      if (ctx.measureText(joined).width <= maxWidth) {
+        line = joined;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = "";
+      for (const character of word) {
+        if (line && ctx.measureText(line + character).width > maxWidth) {
+          lines.push(line);
+          line = "";
+        }
+        line += character;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
 export function exportNoteAsImage(review: ReviewExportData) {
+  if (!canExport(review)) return;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -217,10 +262,22 @@ export function exportNoteAsImage(review: ReviewExportData) {
   const segmentsMap = new Map(review.segments.map((s) => [s.id, s]));
   const fields = review.fields;
 
-  // Calculate required height dynamically
-  const fieldHeight = 70;
-  const totalFieldsHeight = Math.ceil(fields.length / 2) * fieldHeight;
-  const totalHeight = 360 + totalFieldsHeight + 160;
+  const columnWidth = (contentWidth - 20) / 2;
+  const lineHeight = 18;
+  ctx.font = "bold 13px -apple-system, sans-serif";
+  const fieldLines = fields.map((field) => wrapText(ctx, exportFieldText(field.value), columnWidth - 28));
+  const rowHeights = Array.from({ length: Math.ceil(fields.length / 2) }, (_, row) => (
+    54 + lineHeight * Math.max(fieldLines[row * 2].length, fieldLines[row * 2 + 1]?.length ?? 0)
+  ));
+  const rowOffsets = rowHeights.map((_, row) => rowHeights.slice(0, row).reduce((sum, height) => sum + height, 0));
+  const observations = (review.additionalObservations ?? []).map((observation) =>
+    wrapText(ctx, observation.quote + " (" + formatMs(segmentsMap.get(observation.segmentId)?.startMs ?? null) + ")", contentWidth - 28),
+  );
+  const observationHeight = observations.length
+    ? 44 + observations.reduce((sum, lines) => sum + lines.length * lineHeight + 8, 0)
+    : 0;
+  const fieldsEnd = padding + 195 + rowHeights.reduce((sum, height) => sum + height, 0);
+  const totalHeight = fieldsEnd + observationHeight + 90;
 
   // Set retina 2x dimensions
   canvas.width = width * 2;
@@ -308,19 +365,18 @@ export function exportNoteAsImage(review: ReviewExportData) {
   );
 
   // Fields Table (2 columns)
-  let startY = padding + 195;
-  const colWidth = (contentWidth - 20) / 2;
+  const startY = padding + 195;
 
   fields.forEach((field, index) => {
     const col = index % 2;
     const row = Math.floor(index / 2);
-    const x = padding + col * (colWidth + 20);
-    const y = startY + row * fieldHeight;
+    const x = padding + col * (columnWidth + 20);
+    const y = startY + rowOffsets[row];
 
     // Card background
     ctx.fillStyle = "rgba(10, 25, 31, 0.65)";
     ctx.beginPath();
-    ctx.roundRect(x, y, colWidth, 58, 8);
+    ctx.roundRect(x, y, columnWidth, rowHeights[row] - 12, 8);
     ctx.fill();
     ctx.strokeStyle = "rgba(45, 212, 191, 0.15)";
     ctx.stroke();
@@ -331,19 +387,11 @@ export function exportNoteAsImage(review: ReviewExportData) {
     ctx.fillText(field.key.replaceAll("_", " ").toUpperCase(), x + 14, y + 20);
 
     // Field Value
-    const val =
-      field.value === null
-        ? "Not documented"
-        : typeof field.value === "boolean"
-        ? field.value
-          ? "Yes"
-          : "No"
-        : String(field.value);
-
     ctx.fillStyle = field.value === null ? "#64748b" : "#f8fafc";
     ctx.font = "bold 13px -apple-system, sans-serif";
-    const truncatedVal = val.length > 45 ? val.slice(0, 42) + "…" : val;
-    ctx.fillText(truncatedVal, x + 14, y + 42);
+    fieldLines[index].forEach((line, lineIndex) => {
+      ctx.fillText(line, x + 14, y + 42 + lineIndex * lineHeight);
+    });
 
     // Citation badge if available
     if (field.citations.length > 0) {
@@ -353,10 +401,26 @@ export function exportNoteAsImage(review: ReviewExportData) {
         ctx.fillStyle = "#14b8a6";
         ctx.font = "10px monospace";
         const timeBadge = "▶ " + formatMs(seg.startMs);
-        ctx.fillText(timeBadge, x + colWidth - 65, y + 20);
+        ctx.fillText(timeBadge, x + columnWidth - 65, y + 20);
       }
     }
   });
+
+  if (observations.length) {
+    let observationY = fieldsEnd + 18;
+    ctx.fillStyle = "#2dd4bf";
+    ctx.font = "bold 13px -apple-system, sans-serif";
+    ctx.fillText("ADDITIONAL OBSERVATIONS", padding + 14, observationY);
+    observationY += 24;
+    ctx.fillStyle = "#f8fafc";
+    for (const lines of observations) {
+      for (const line of lines) {
+        ctx.fillText(line, padding + 14, observationY);
+        observationY += lineHeight;
+      }
+      observationY += 8;
+    }
+  }
 
   // Footer seal
   const footerY = totalHeight - 60;

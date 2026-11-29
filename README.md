@@ -1,40 +1,92 @@
 # CliNote AI
 
-CliNote AI turns deliberately recorded fictional surgical observations into evidence-linked documentation. Review the original clips, confirm corrections, approve a revision, and prepare separate outputs for the surgeon, care team, family, and intern. This prototype is for fictional demonstrations.
+**Voice-first operative documentation with evidence you can replay.**
 
-## Start CliNote AI on Windows
+Record a fictional surgical dictation, review the source audio behind each draft field, resolve discrepancies, and approve the exact revision before releasing a report. CliNote AI is a working evaluation prototype with a keyless guided sample and a live Sarvam/Gemini workflow.
 
-Run these commands in PowerShell from this project folder.
+## What you can demonstrate
 
-1. Run .\Setup-CliNoteDatabase.ps1 once. Enter the password for your existing PostgreSQL administrator when prompted. The script creates clinote_ai on your local service and generates a separate, limited app login. The app password stays in the ignored .env.database file.
-2. Run .\Start-CliNoteDemo.ps1 for the keyless sample, then open [localhost:8082](http://localhost:8082). The app applies migrations automatically.
-3. For live voice, fill GEMINI_API_KEY, GEMINI_MODEL, and SARVAM_API_KEY in the ignored .env, then run .\Start-CliNoteAI.cmd. The sample remains available.
+| Workflow | What the app does |
+| --- | --- |
+| Capture | Record from the microphone or upload a mono PCM WAV. Review the audio before sending, or choose **Stop and draft**. |
+| Draft | Sarvam transcribes the audio. Gemini extracts standard fields and additional observations with source quotes. |
+| Evidence review | Search the transcript, play verified offsets, clarify laterality by voice or keyboard, and leave absent information undocumented. |
+| Approve and export | Approve a specific revision. Open its printable report and save it as PDF, or download a PNG. |
+| Share | Prepare a care-team handover, intern learning notes, or a plain-language Hindi family explanation. Approve each output before sharing it. |
+| Case memory | Ask a supported question about the approved case and inspect the cited evidence or correction. |
 
-If you clone the project onto another machine, first install the dependencies:
+Speech input and released report languages are separate. The released family explanation and its Sarvam audio are **Hindi**. Shared views show the approved wording and read it aloud only with a matching on-device voice when available. Voice correction currently covers laterality. Use fictional data throughout the evaluation.
 
-    python -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-    npm --prefix frontend ci
+## Run locally on Windows
+
+**Prerequisites:** Python, Node.js with npm, and a running local PostgreSQL service with `psql` on PATH.
+
+Get the application branch:
+
+```sh
+git clone --branch v1 https://github.com/shindeyash875/ClinoteAI.git
+cd ClinoteAI
+```
+
+Install the dependencies in PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+npm --prefix frontend ci
+```
+
+Provision the dedicated database once:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Setup-CliNoteDatabase.ps1
+```
+
+Enter your existing PostgreSQL administrator password only at the local prompt. The script creates the `clinote_ai` database and a separate app login. It stores the generated app connection in the ignored `.env.database` file.
+
+### Guided sample
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Start-CliNoteDemo.ps1
+```
+
+Open [localhost:8082](http://localhost:8082) and choose **Try the sample case**. This works without Gemini or Sarvam credentials.
+
+### Live recording and drafting
+
+Copy `.env.example` to a private `.env`. Set `SARVAM_API_KEY`, `GEMINI_API_KEY`, and `GEMINI_MODEL` to a structured-output model enabled for your account. Gemini 3.1 Flash-Lite was verified during development. Keep both settings files out of Git.
+
+```powershell
+.\Start-CliNoteAI.cmd
+```
+
+Open [localhost:8082](http://localhost:8082), select **Start live capture**, and allow microphone access in your browser. The guided case is available under **Presentation fallback** when live mode is on. Live processing sends the submitted audio to Sarvam and the transcript to Gemini. If a provider times out, the app can reopen the saved audio and retry.
 
 ## Judge walkthrough
 
-1. Choose **Try the sample case**. Play the left and right evidence from the recording.
-2. Choose **Try sample voice correction**, review the suggested right-side value, enter a reason, and confirm. The original evidence stays available.
-3. Approve the current note. Open its printable English report.
-4. Review and separately release the Hindi operative report, care-team handover, Hindi family explanation, and intern learning notes. Learning notes also require an identifier review. A released audience report can get its own expiring, revocable view link.
-5. In **Approved case memory**, search for “arthroscopy” and ask “Which side was documented?” Check the correction citation. Ask “What is the follow-up plan?” to see the undocumented result.
-6. Choose **Amend this note** to open a new draft revision. Reopen an earlier approved revision and confirm its reports stayed intact.
+1. Open the laterality flag and play the two source clips at their different offsets.
+2. Preview the spoken correction, confirm it, and approve the updated note.
+3. Open the English report, then review and separately approve the Hindi family explanation. Demonstrate read-aloud if your device or Sarvam supports it.
+4. Ask **Which side was documented?** and inspect the cited answer. Ask about an absent follow-up plan to show the undocumented result.
 
-The keyless Hindi outputs use the matching right-side fictional source. Family read-aloud uses a local Hindi browser voice if installed, or Sarvam when live mode is enabled. Printable text works independently.
+## Architecture and verification
 
-## What live mode does
+React, TypeScript, and Tailwind serve the review workspace through a same-origin API. FastAPI uses SQLAlchemy and PostgreSQL for cases, private audio, revisions, and releases. Alembic applies schema migrations on startup. Provider keys stay on the backend.
 
-Choose **Record a fictional case** to capture deliberate microphone audio or upload a mono PCM WAV. Sarvam transcribes it and Gemini drafts from the transcript. Review the original evidence, speak or type a correction, and explicitly approve. For a strong first run, use an invented dictation containing a procedure, a side, a finding, and an explicit complications statement. Use fictional data only.
+```powershell
+# From the project root
+npm --prefix frontend run build
 
-## Verification and deployment
+# Backend tests
+.\.venv\Scripts\python.exe -m pip install httpx
+cd backend
+..\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-Run the backend suite with `python -m unittest discover -s tests -v` from backend after installing requirements and httpx. Run `npm run build` from frontend.
+| Documentation | Contents |
+| --- | --- |
+| [Product requirements](documentation/PRD.md) | Product scope, audience workflows, and acceptance criteria |
+| [Software requirements](documentation/SRS.md) | Architecture, security, API contracts, and test plan |
+| [Architecture decisions](DECISIONS.md) | Design decisions and trade-offs |
 
-[Project progress](PROGRESS.md) · [Combined specification](documentation/COMBINED_SPEC.md) · [Hosted evaluation setup](HOSTING.md)
-
-Docker and hosted deployment are separate verification targets. The Docker configuration remains available with `docker compose up --build`.
+The repo includes Docker and Render configuration. This handoff is verified for the local workflow. A hosted deployment and use with actual patients require separate verification and clinical, privacy, and security approval.

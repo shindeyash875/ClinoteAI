@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTheme, ThemeToggle } from "./theme";
-import { SUPPORTED_LANGUAGES, translateClinicalTerm, translateLabel } from "./multilingual";
+import { findLocalVoice, languageForReport } from "./multilingual";
 
 type PublicReport = { locale: string; artifactType: string; sections: { label: string; value: string }[] };
 
@@ -25,7 +25,6 @@ const audienceNames: Record<string, { title: string; subtitle: string; icon: str
 export function SharedReport({ token }: { token: string }) {
   const [report, setReport] = useState<PublicReport>();
   const [failed, setFailed] = useState(false);
-  const [targetLang, setTargetLang] = useState<string>("hi");
   const [isPlaying, setIsPlaying] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
@@ -46,7 +45,7 @@ export function SharedReport({ token }: { token: string }) {
     icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
   } : null;
 
-  const currentLang = SUPPORTED_LANGUAGES.find((l) => l.code === targetLang) || SUPPORTED_LANGUAGES[0];
+  const currentLang = languageForReport(report?.locale ?? "hi-IN");
 
   function readAloud() {
     if (!report || !("speechSynthesis" in window)) return;
@@ -57,14 +56,17 @@ export function SharedReport({ token }: { token: string }) {
     }
 
     const fullText = report.sections
-      .map((row) => `${translateLabel(row.label, targetLang)}. ${translateClinicalTerm(row.value, targetLang)}`)
+      .map((row) => `${row.label}. ${row.value}`)
       .join("\n");
 
     const utterance = new SpeechSynthesisUtterance(fullText);
     utterance.lang = currentLang.bcp47;
-    const voices = window.speechSynthesis.getVoices();
-    const matchedVoice = voices.find((v) => new RegExp(`^${currentLang.code}`, "i").test(v.lang));
-    if (matchedVoice) utterance.voice = matchedVoice;
+    const matchedVoice = findLocalVoice(currentLang.bcp47);
+    if (!matchedVoice) {
+      window.alert("No on-device voice is installed for this report language.");
+      return;
+    }
+    utterance.voice = matchedVoice;
 
     utterance.onstart = () => setIsPlaying(true);
     utterance.onend = () => setIsPlaying(false);
@@ -102,14 +104,10 @@ export function SharedReport({ token }: { token: string }) {
               <span className="text-[11px] font-semibold text-teal-300">Language:</span>
               <select
                 className="text-xs !py-0.5 !px-1.5 border-none bg-transparent font-medium"
-                value={targetLang}
-                onChange={(e) => {
-                  window.speechSynthesis.cancel();
-                  setIsPlaying(false);
-                  setTargetLang(e.target.value);
-                }}
+                value={currentLang.code}
+                disabled
               >
-                {SUPPORTED_LANGUAGES.map((l) => (
+                {[currentLang].map((l) => (
                   <option key={l.code} value={l.code}>
                     {l.flag} {l.nativeName}
                   </option>
@@ -176,10 +174,10 @@ export function SharedReport({ token }: { token: string }) {
               {report.sections.map((row) => (
                 <div key={row.label} className="py-4 space-y-1.5">
                   <dt className="text-xs font-bold uppercase tracking-wider text-teal-400">
-                    {translateLabel(row.label, targetLang)}
+                    {row.label}
                   </dt>
                   <dd className="text-sm sm:text-base text-slate-200 leading-relaxed font-normal whitespace-pre-line">
-                    {translateClinicalTerm(row.value, targetLang)}
+                    {row.value}
                   </dd>
                 </div>
               ))}
