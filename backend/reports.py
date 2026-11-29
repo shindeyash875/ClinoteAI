@@ -116,7 +116,8 @@ def printable_report(report: dict) -> str:
     hindi = report["locale"] == "hi-IN"
     artifact = report.get("artifactType")
     if artifact == "family":
-        title = "परिवार के लिए सरल जानकारी"
+        title = {"hi-IN": "परिवार के लिए सरल जानकारी", "mr-IN": "कुटुंबासाठी सोपी माहिती",
+                 "ta-IN": "குடும்பத்திற்கான எளிய விளக்கம்"}[report["locale"]]
     elif artifact == "handover":
         title = "Care-team handover"
     elif artifact == "learning":
@@ -134,7 +135,7 @@ def printable_report(report: dict) -> str:
     body = "".join(f"<dt>{escape(item['label'])}</dt><dd>{escape(item['value'])}</dd>"
                    for item in report["sections"])
     return (
-        f"<!doctype html><html lang=\"{'hi' if hindi else 'en'}\"><meta charset=\"utf-8\">"
+        f"<!doctype html><html lang=\"{report['locale']}\"><meta charset=\"utf-8\">"
         f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title>"
         "<style>body{max-width:44rem;margin:2rem auto;padding:0 1rem;font:1rem/1.6 system-ui}"
         "dt{font-weight:bold}dd{margin:0 0 .75rem}</style>"

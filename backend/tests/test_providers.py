@@ -63,6 +63,24 @@ class ProviderTests(unittest.TestCase):
             with self.assertRaises(ProviderError):
                 translate("3 अवलोकन")
 
+    def test_family_translation_preserves_source_and_validates_tamil_script(self):
+        sections = [{"key": "procedure", "label": "என்ன செய்யப்பட்டது", "value": "2 observations",
+                     "sourceFieldKeys": ["procedure"]},
+                    {"key": "laterality", "label": "உடலின் பக்கம்", "value": "left"},
+                    {"key": "postoperative_plan", "label": "அடுத்த திட்டம்", "value": None}]
+        with patch.dict("os.environ", {"GEMINI_MODEL": "gemini-test", "GEMINI_API_KEY": "test"}), patch("providers.request_json") as request:
+            def translate(value):
+                request.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps({"procedure": value})}]}}]}
+                return hindi_report(sections, plain=True, locale="ta-IN")
+
+            rows = translate("2 கவனிப்புகள்")
+            self.assertEqual([row["value"] for row in rows], ["2 கவனிப்புகள்", "இடது பக்கம்", "பதிவு செய்யப்படவில்லை"])
+            self.assertEqual(rows[0]["sourceFieldKeys"], ["procedure"])
+            with self.assertRaises(ProviderError):
+                translate("2 observations")
+            with self.assertRaises(ProviderError):
+                translate("3 கவனிப்புகள்")
+
     def test_additional_observations_preserve_only_distinct_exact_quotes(self):
         segments = [
             {"id": "first", "text": "A 4 millimeter shaver was used."},

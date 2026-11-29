@@ -198,6 +198,7 @@ def capabilities(request: Request, db: Session = Depends(db_session)):
     return {
         "mode": "live" if live else "demo", "liveAvailable": live, "recordingMimeTypes": ["audio/wav"] if live else [],
         "captureLocales": ["en-IN", "hi-IN"] if live else [], "reportLocales": ["en-IN", "hi-IN"], "maxRecordingMs": MAX_SECONDS * 1000,
+        "familyReportLocales": ["hi-IN", "mr-IN", "ta-IN"] if live else ["hi-IN"],
         "maxCorrectionMs": 10_000, "maxBytes": 5_242_880, "ttsAvailable": live,
         "liveAccessRequired": gated, "sessionLiveEnabled": live and (not gated or session_live_access(lookup_session(request, db))),
     }
@@ -832,7 +833,7 @@ def amend_case(case_id: UUID, payload: Amendment, session: EvaluatorSession = De
 class ReportInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=1)
-    locale: Literal["hi-IN", "en-IN"]
+    locale: Literal["hi-IN", "mr-IN", "ta-IN", "en-IN"]
     artifactType: Literal["operative", "family", "handover", "learning"] = "operative"
 
 
@@ -929,42 +930,51 @@ def create_report(case_id: UUID, payload: ReportInput,
                   key: str | None = Header(None, alias="Idempotency-Key", min_length=1, max_length=128),
                   session: EvaluatorSession = Depends(require_session), db: Session = Depends(db_session)):
     owner = session.id
-    if payload.locale == "hi-IN" and payload.artifactType in ("operative", "family"):
+    if payload.locale in ("mr-IN", "ta-IN") and payload.artifactType != "family":
+        raise fail(422, "ARTIFACT_LOCALE_UNAVAILABLE", "This language is supported for family explanations.")
+    translated = payload.locale != "en-IN" and payload.artifactType in ("operative", "family")
+    if translated:
         db.execute(select(EvaluatorSession.id).where(EvaluatorSession.id == owner).with_for_update())
     case = lock_case(db, owner, case_id)
     view = approved_source(db, case, payload.revision)
-    if case.mode == "live" and payload.locale == "hi-IN" and payload.artifactType in ("operative", "family"):
+    if payload.locale in ("mr-IN", "ta-IN") and case.mode != "live":
+        raise fail(409, "LIVE_CASE_REQUIRED", "Use an approved live case for this language.")
+    if case.mode == "live" and translated:
         existing = db.scalar(select(SampleReport).where(
             SampleReport.case_id == case.id, SampleReport.source_revision == payload.revision,
-            SampleReport.locale == "hi-IN", SampleReport.artifact_type == payload.artifactType,
+            SampleReport.locale == payload.locale, SampleReport.artifact_type == payload.artifactType,
             SampleReport.superseded_at.is_(None),
         ))
         if existing:
             return report_response(existing)
         if not live_available():
-            raise fail(503, "LIVE_DISABLED", "Enable local live mode before generating a Hindi draft.")
+            raise fail(503, "LIVE_DISABLED", "Enable local live mode before generating a translated draft.")
         if not key:
             raise fail(422, "KEY_REQUIRED", "A request key is required to generate a translation.")
         family = payload.artifactType == "family"
         family_labels = {"procedure": "क्या किया गया", "laterality": "शरीर का पक्ष", "findings": "क्या देखा गया",
                          "complications": "क्या कोई समस्या देखी गई", "postoperative_plan": "आगे की योजना"}
+        if payload.locale == "mr-IN":
+            family_labels = dict(zip(family_labels, ("काय केले", "शरीराची बाजू", "काय दिसले", "काही अडचणी आल्या का", "पुढील योजना")))
+        elif payload.locale == "ta-IN":
+            family_labels = dict(zip(family_labels, ("என்ன செய்யப்பட்டது", "உடலின் பக்கம்", "என்ன காணப்பட்டது", "ஏதேனும் சிக்கல்கள் இருந்தனவா", "அடுத்த திட்டம்")))
         source = [{"key": field["key"], "label": family_labels[field["key"]] if family else LABELS[field["key"]][1],
                    "value": field["value"], "sourceFieldKeys": [field["key"]]}
                   for field in view["fields"] if not family or field["key"] in family_labels]
-        reserve_provider_request(db, owner, "hindi_report", key, digest(f"{case_id}:{payload.revision}:{payload.artifactType}"))
+        reserve_provider_request(db, owner, "hindi_report", key, digest(f"{case_id}:{payload.revision}:{payload.artifactType}:{payload.locale}"))
         try:
-            sections = hindi_report(source, plain=family)
+            sections = hindi_report(source, plain=family, locale=payload.locale)
         except ProviderError as error:
             raise fail(error.status, error.code, str(error)) from None
         case = lock_case(db, owner, case_id)
         approved_source(db, case, payload.revision)
         report = db.scalar(select(SampleReport).where(
             SampleReport.case_id == case.id, SampleReport.source_revision == payload.revision,
-            SampleReport.locale == "hi-IN", SampleReport.artifact_type == payload.artifactType,
+            SampleReport.locale == payload.locale, SampleReport.artifact_type == payload.artifactType,
             SampleReport.superseded_at.is_(None),
         ))
         if report is None:
-            report = SampleReport(id=uuid4(), case_id=case.id, source_revision=payload.revision, locale="hi-IN",
+            report = SampleReport(id=uuid4(), case_id=case.id, source_revision=payload.revision, locale=payload.locale,
                                   artifact_type=payload.artifactType, origin="live", sections=sections)
             db.add(report)
     else:
@@ -1095,8 +1105,9 @@ def report_speech(case_id: UUID, report_id: UUID,
         raise fail(409, "SPEECH_UNRELEASED", "Approve the family explanation before generating audio.")
     if not live_available():
         raise fail(503, "LIVE_DISABLED", "Enable local live mode for provider read-aloud.")
-    text_body = "\n".join(f"{row['label']}। {row['value']}" for row in report.sections)
     locale = report.locale
+    punctuation = "." if locale == "ta-IN" else "।"
+    text_body = "\n".join(f"{row['label']}{punctuation} {row['value']}" for row in report.sections)
     reserve_provider_request(db, owner, "report_speech", key, digest(str(report_id)))
     try:
         audio = synthesize(text_body, locale)

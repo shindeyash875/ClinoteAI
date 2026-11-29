@@ -413,15 +413,40 @@ class FoundationTests(unittest.TestCase):
             learning = self.client.post(f"{path}/reports", json={"revision": 2, "locale": "en-IN", "artifactType": "learning"}).json()
             self.assertEqual(learning["status"], "draft")
             self.assertNotIn("Abnormal tissue was observed", str(learning["sections"]))
-            with patch("main.hindi_report", side_effect=lambda sections, **_: [
-                {**row, "value": "हिन्दी परीक्षण"} for row in sections
-            ]) as translate:
-                generated = self.client.post(f"{path}/reports", headers={"Idempotency-Key": "family-live"},
-                                             json={"revision": 2, "locale": "hi-IN", "artifactType": "family"})
-                self.assertEqual(generated.status_code, 201)
-                self.assertEqual((generated.json()["origin"], generated.json()["status"]), ("live", "draft"))
-                self.assertTrue(translate.call_args.kwargs["plain"])
-                self.assertNotIn("specimen", {row["key"] for row in translate.call_args.args[0]})
+            translated_values = {"mr-IN": "मराठी चाचणी", "ta-IN": "தமிழ் சோதனை"}
+
+            def translate_family(sections, *, locale, plain):
+                self.assertTrue(plain)
+                self.assertNotIn("specimen", {row["key"] for row in sections})
+                return [{**row, "value": translated_values[locale]} for row in sections]
+
+            with patch("main.hindi_report", side_effect=translate_family) as translate:
+                drafts = {}
+                for locale in translated_values:
+                    generated = self.client.post(
+                        f"{path}/reports", headers={"Idempotency-Key": f"family-{locale}"},
+                        json={"revision": 2, "locale": locale, "artifactType": "family"},
+                    )
+                    self.assertEqual(generated.status_code, 201)
+                    draft = generated.json()
+                    self.assertEqual((draft["origin"], draft["status"], draft["locale"]), ("live", "draft", locale))
+                    self.assertTrue(draft["sections"][0]["sourceFieldKeys"])
+                    drafts[locale] = draft
+                self.assertEqual(translate.call_count, 2)
+
+            marathi_path = f"{path}/reports/{drafts['mr-IN']['id']}"
+            tamil_path = f"{path}/reports/{drafts['ta-IN']['id']}"
+            speech_headers = {"Idempotency-Key": "family-speech"}
+            self.assertEqual(self.client.post(f"{marathi_path}/speech", headers=speech_headers).status_code, 409)
+            approved = self.client.post(f"{marathi_path}/approve", json={"revision": 2, "version": 1, "attested": True})
+            self.assertEqual(approved.json()["status"], "released")
+            self.assertEqual(self.client.post(f"{tamil_path}/speech", headers=speech_headers).status_code, 409)
+            self.assertEqual(self.client.post(f"{tamil_path}/share").status_code, 409)
+            with patch("main.synthesize", return_value=recording) as speech:
+                response = self.client.post(f"{marathi_path}/speech", headers=speech_headers)
+                self.assertEqual(response.content, recording)
+                approved_text = "\n".join(f"{row['label']}। {row['value']}" for row in approved.json()["sections"])
+                speech.assert_called_once_with(approved_text, "mr-IN")
 
     def test_sarvam_timeout_preserves_audio_for_retry(self):
         from evidence import AUDIO

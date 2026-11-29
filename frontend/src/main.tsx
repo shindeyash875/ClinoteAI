@@ -77,10 +77,13 @@ type Proposal = {
   replacement: "left" | "right";
 };
 
+const familyLanguages = { "hi-IN": "Hindi", "mr-IN": "Marathi", "ta-IN": "Tamil" } as const;
+type FamilyLocale = keyof typeof familyLanguages;
+
 type Report = {
   id: string;
   version: number;
-  locale: "en-IN" | "hi-IN";
+  locale: "en-IN" | FamilyLocale;
   artifactType: "operative" | "family" | "handover" | "learning";
   origin: "fixture" | "template" | "live" | "reviewer";
   status: "draft" | "released";
@@ -101,7 +104,7 @@ const reportMeta: Record<
     name: "Hindi Family Explanation",
     tag: "PATIENT & FAMILY",
     icon: "M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z",
-    description: "Plain Hindi language summary with optional neural voice read-aloud",
+    description: "Plain-language summary with optional read-aloud in the approved language",
   },
   handover: {
     name: "Care-Team Handover",
@@ -190,6 +193,7 @@ function ReportPanel({
   canGenerate: boolean;
 }) {
   const [reports, setReports] = useState<Report[]>([]);
+  const [familyLocale, setFamilyLocale] = useState<FamilyLocale>("hi-IN");
   const [attested, setAttested] = useState<Record<string, boolean>>({});
   const [checkedIdentifiers, setCheckedIdentifiers] = useState<Record<string, boolean>>({});
   const [shared, setShared] = useState<{ reportId: string; url: string; expiresAt: string }>();
@@ -201,7 +205,9 @@ function ReportPanel({
 
   const english = reports.find((report) => report.locale === "en-IN" && report.artifactType === "operative");
   const hindi = reports.find((report) => report.locale === "hi-IN" && report.artifactType === "operative");
-  const family = reports.find((report) => report.artifactType === "family");
+  const families = reports.filter((report) => report.artifactType === "family");
+  const requestedFamilyLocale = demo ? "hi-IN" : familyLocale;
+  const family = families.find((report) => report.locale === requestedFamilyLocale);
   const handover = reports.find((report) => report.artifactType === "handover");
   const learning = reports.find((report) => report.artifactType === "learning");
 
@@ -239,7 +245,7 @@ function ReportPanel({
               }
             : {
                 revision,
-                locale: artifactType === "learning" || artifactType === "handover" ? "en-IN" : "hi-IN",
+                locale: artifactType === "family" ? requestedFamilyLocale : artifactType === "operative" ? "hi-IN" : "en-IN",
                 artifactType,
               }
         ),
@@ -340,7 +346,7 @@ function ReportPanel({
 
                 <div>
                   <h3 className="text-base font-bold text-white">
-                    {isEnglishOperative ? "English Operative Report" : meta?.name ?? report.artifactType}
+                    {report.artifactType === "family" && report.locale !== "en-IN" ? `${familyLanguages[report.locale]} Family Explanation` : isEnglishOperative ? "English Operative Report" : meta?.name ?? report.artifactType}
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">{meta?.description}</p>
                 </div>
@@ -405,6 +411,14 @@ function ReportPanel({
                 Generate Hindi Operative Report
               </button>
             )}
+            {!demo && liveAvailable && (
+              <label className="flex items-center gap-2 text-xs">
+                Family language
+                <select value={familyLocale} disabled={loading} onChange={(event) => setFamilyLocale(event.target.value as FamilyLocale)}>
+                  {Object.entries(familyLanguages).map(([locale, name]) => <option key={locale} value={locale}>{name}</option>)}
+                </select>
+              </label>
+            )}
             {!family && (demo || liveAvailable) && (
               <button
                 className="btn-secondary !text-xs !py-2"
@@ -414,7 +428,7 @@ function ReportPanel({
                 <svg className="h-4 w-4 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
                 </svg>
-                Generate Hindi Family Explanation
+                Generate {familyLanguages[requestedFamilyLocale]} Family Explanation
               </button>
             )}
             {!handover && (
@@ -476,19 +490,20 @@ function ReportPanel({
       )}
 
       {/* Family Audio Read-Aloud */}
-      {family?.status === "released" && (
+      {families.filter((report) => report.status === "released").map((report) => (
         <FamilyAudio
-          locale={family.locale}
+          key={report.id}
+          locale={report.locale}
           providerAvailable={liveAvailable}
-          path={`/api/v1${path}/${family.id}/speech`}
-          text={family.sections.map((row) => `${row.label}। ${row.value}`).join("\n")}
+          path={`/api/v1${path}/${report.id}/speech`}
+          text={report.sections.map((row) => `${row.label}। ${row.value}`).join("\n")}
         />
-      )}
+      ))}
 
       {/* Draft Reviews for Release */}
       {canGenerate &&
         english &&
-        [hindi, family, handover, learning].map(
+        [hindi, ...families, handover, learning].map(
           (draft) =>
             draft?.status === "draft" && (
               <div key={draft.id} className="mt-8 rounded-xl border border-amber-500/30 bg-slate-900/80 p-5 space-y-4">
@@ -518,7 +533,7 @@ function ReportPanel({
                           ? "Approved English Source"
                           : report.locale === "hi-IN"
                           ? "हिन्दी प्रारूप (Hindi Draft)"
-                          : "Draft Artifact for Release"}
+                          : report.locale === "en-IN" ? "Draft Artifact for Release" : `${familyLanguages[report.locale]} Draft`}
                       </h4>
                       <dl className="space-y-3">
                         {report.sections.map((section) => (
@@ -2017,9 +2032,9 @@ function App() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
               </svg>
             </div>
-            <h3 className="text-sm font-bold text-white">Family Explanation (Hindi)</h3>
+            <h3 className="text-sm font-bold text-white">Multilingual Family Explanation</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Plain Hindi narrative designed for family clarity, with one-click neural voice read-aloud.
+              Plain-language Hindi, Marathi, or Tamil drafts for separate review and read-aloud.
             </p>
           </article>
 

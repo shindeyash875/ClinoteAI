@@ -11,13 +11,13 @@ Record a fictional surgical dictation, review the source audio behind each draft
 | Capture | Record from the microphone or upload a mono PCM WAV. Review the audio before sending, or choose **Stop and draft**. |
 | Transcribe with Sarvam | Convert the submitted audio into a searchable transcript with playback offsets where available. |
 | Draft with Gemini | Read the transcript, extract operative fields, and capture additional observations such as equipment or measurements. The app checks each proposed quote against the transcript before showing it as evidence. |
-| Generate Hindi drafts with Gemini | Use an approved live note to draft a Hindi operative report or a separate plain-language explanation for the family. Each output needs its own clinician review before release. |
+| Draft reports with Gemini | Use an approved live note to draft a Hindi operative report or a plain-language family explanation in Hindi, Marathi, or Tamil. Each language version needs its own clinician review before release. |
 | Evidence review | Search the transcript, play verified offsets, clarify laterality by voice or keyboard, and leave absent information undocumented. |
 | Approve and export | Approve a specific revision. Open its printable report and save it as PDF, or download a PNG. |
-| Share | Prepare a care-team handover, intern learning notes, or a plain-language Hindi family explanation. Approve each output before sharing it. |
+| Share | Prepare a care-team handover, intern learning notes, or a plain-language family explanation in the selected language. Approve each output before sharing it. |
 | Case memory | Ask a supported question about the approved case and inspect the cited evidence or correction. |
 
-Speech input and released report languages are separate. The released family explanation and its Sarvam audio are **Hindi**. Shared views show the approved wording and read it aloud only with a matching on-device voice when available. Voice correction currently covers laterality. Use fictional data throughout the evaluation.
+Speech input and released report languages are separate. Live cases support family explanations and Sarvam read-aloud in **Hindi, Marathi, and Tamil**. The keyless sample includes Hindi family output. Shared views show the approved wording and read it aloud only with a matching on-device voice when available. Voice correction currently covers laterality. Use fictional data throughout the evaluation.
 
 ## Run locally on Windows
 
@@ -68,7 +68,7 @@ Open [localhost:8082](http://localhost:8082), select **Start live capture**, and
 
 1. Open the laterality flag and play the two source clips at their different offsets.
 2. Preview the spoken correction, confirm it, and approve the updated note.
-3. Open the English report, then review and separately approve the Hindi family explanation. Demonstrate read-aloud if your device or Sarvam supports it.
+3. Open the English report, then choose a family language for the live case. Generate and separately approve that explanation, then try read-aloud. In the keyless sample, use the included Hindi explanation.
 4. Ask **Which side was documented?** and inspect the cited answer. Ask about an absent follow-up plan to show the undocumented result.
 
 ## Architecture and verification

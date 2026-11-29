@@ -148,3 +148,13 @@
 **Consequences** — Unsupported translations remain unavailable until they have their own review and release workflow. The appearance and placement of application controls are retained.
 
 **Alternatives considered** — Translate shared content in the browser or choose a fallback voice from another language. Either could misrepresent what was approved.
+
+## ADR · Review each family language independently
+
+**Context** — A family may prefer Marathi or Tamil even when the case was dictated in another language.
+
+**Decision** — Generate family drafts in Hindi, Marathi, and Tamil from the same approved case revision. Store each locale as its own report, retain the source field references, and require a separate approval for each locale. Supply the stored approved wording and locale to read-aloud.
+
+**Consequences** — Reviewers can release one language while another is still a draft. The existing database schema supports this. Marathi and Hindi share the Devanagari script, so a script check alone cannot verify the language or wording.
+
+**Alternatives considered** — Translating an already released explanation on demand would bypass review of the requested language.
