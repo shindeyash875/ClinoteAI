@@ -9,7 +9,9 @@ Record a fictional surgical dictation, review the source audio behind each draft
 | Workflow | What the app does |
 | --- | --- |
 | Capture | Record from the microphone or upload a mono PCM WAV. Review the audio before sending, or choose **Stop and draft**. |
-| Draft | Sarvam transcribes the audio. Gemini extracts standard fields and additional observations with source quotes. |
+| Transcribe with Sarvam | Convert the submitted audio into a searchable transcript with playback offsets where available. |
+| Draft with Gemini | Read the transcript, extract operative fields, and capture additional observations such as equipment or measurements. The app checks each proposed quote against the transcript before showing it as evidence. |
+| Generate Hindi drafts with Gemini | Use an approved live note to draft a Hindi operative report or a separate plain-language explanation for the family. Each output needs its own clinician review before release. |
 | Evidence review | Search the transcript, play verified offsets, clarify laterality by voice or keyboard, and leave absent information undocumented. |
 | Approve and export | Approve a specific revision. Open its printable report and save it as PDF, or download a PNG. |
 | Share | Prepare a care-team handover, intern learning notes, or a plain-language Hindi family explanation. Approve each output before sharing it. |
