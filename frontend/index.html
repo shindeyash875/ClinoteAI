@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth dark" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CliNote AI · Clinical & Surgical Voice Documentation System</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("clinote_theme");
+          var isLight = saved === "light" || (!saved && window.matchMedia("(prefers-color-scheme: light)").matches);
+          var root = document.documentElement;
+          if (isLight) {
+            root.classList.add("light");
+            root.classList.remove("dark");
+            root.setAttribute("data-theme", "light");
+          } else {
+            root.classList.add("dark");
+            root.classList.remove("light");
+            root.setAttribute("data-theme", "dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <meta name="description" content="AI clinical & surgical documentation platform transforming doctor consultations, intraoperative and postoperative voice into evidence-linked, auditable medical reports with multilingual patient explanations." />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f2930'/><circle cx='16' cy='16' r='6' fill='%232dd4bf'/><path d='M10 16h4m4 0h4' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/></svg>" />
+  </head>
+  <body class="antialiased selection:bg-teal-500/30 selection:text-teal-600 transition-colors duration-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

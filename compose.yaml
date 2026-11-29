@@ -1,0 +1,43 @@
+name: clinote-ai
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: clinote
+      POSTGRES_USER: clinote
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinote -d clinote"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://clinote@db/clinote
+      APP_ORIGIN: http://localhost:8080
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [data, app]
+  web:
+    build: ./frontend
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [app]
+networks:
+  data:
+    internal: true
+  app:
+volumes:
+  db_data:

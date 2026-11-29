@@ -1,0 +1,27 @@
+[
+  {
+    "text": "The procedure was a knee arthroscopy.",
+    "startMs": 0,
+    "endMs": 2913
+  },
+  {
+    "text": "I initially recorded the left side.",
+    "startMs": 3247,
+    "endMs": 5996
+  },
+  {
+    "text": "I later recorded the right side.",
+    "startMs": 6329,
+    "endMs": 8818
+  },
+  {
+    "text": "The abnormal tissue was documented in the operative findings.",
+    "startMs": 9152,
+    "endMs": 13400
+  },
+  {
+    "text": "No complications were observed.",
+    "startMs": 13734,
+    "endMs": 16438
+  }
+]

@@ -1,0 +1,28 @@
+# Database
+clinote.db
+*.db
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+*.pyc
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Frontend build output & dependencies
+node_modules/
+dist/
+
+# Logs
+*.log
+
+# Local dev runtime files
+.local-demo/
+
+# OS files
+.DS_Store
+Thumbs.db
