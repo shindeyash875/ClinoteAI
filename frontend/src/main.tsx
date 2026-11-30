@@ -32,7 +32,7 @@ type Review = {
   case: Case;
   revision: number;
   status: "draft" | "approved";
-  flags: { code: string; fieldKey: string }[];
+  flags: { code: string; fieldKey: string; severity: "blocking" | "warning" }[];
   approvedRevisions: number[];
   draftNotice?: string;
   additionalObservations?: { segmentId: string; quote: string; startChar: number }[];
@@ -620,6 +620,8 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [side, setSide] = useState<"left" | "right">("right");
   const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState(false);
+  const reasonInput = useRef<HTMLInputElement>(null);
   const [attested, setAttested] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -629,6 +631,11 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
   const [fieldValue, setFieldValue] = useState("");
   const [fieldReason, setFieldReason] = useState("");
   const path = `/cases/${review.case.id}`;
+  const approved = review.status === "approved";
+  const blockingFlags = review.flags.filter((flag) => flag.severity === "blocking");
+  const hasBlockingFlags = blockingFlags.length > 0;
+  const approvalLocked = approved || hasBlockingFlags || proposal !== null || busy;
+  const hasUndocumentedFields = review.flags.some((flag) => flag.code === "UNDOCUMENTED");
 
   function post<T>(suffix: string, payload: object) {
     return api<T>(path + suffix, {
@@ -651,6 +658,7 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
   }
 
   function propose(voice: boolean) {
+    setReasonError(false);
     void run(async () => {
       const next = await post<Proposal>("/corrections", {
         revision: review.revision,
@@ -677,6 +685,7 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
           setProposal(next);
           setSide(next.replacement);
           setReason("");
+          setReasonError(false);
           setRecordCorrection(false);
         }}
       />
@@ -684,8 +693,8 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
   }
 
   return (
-    <div className="mt-6 space-y-4 border-t border-teal-500/20 pt-6">
-      {error && (
+    <div id="note-approval" className="mt-6 scroll-mt-6 space-y-4 border-t border-teal-500/20 pt-6">
+      {error && !proposal && (
         <div role="alert" className="text-xs text-rose-300 bg-rose-950/40 p-3 rounded-xl border border-rose-800/40 flex items-center gap-2">
           <svg className="h-4 w-4 text-rose-400 shrink-0" viewBox="0 0 20 20" fill="currentColor">
             <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
@@ -694,50 +703,118 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
         </div>
       )}
 
-      {review.status === "approved" ? (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-4 space-y-3">
-          <div className="flex items-center gap-2 text-emerald-300 font-bold text-sm">
-            <svg className="h-5 w-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+      <section aria-labelledby="approval-heading" className="rounded-xl border border-teal-500/30 bg-teal-950/25 p-4 space-y-3">
+        <h3 id="approval-heading" className="text-sm font-bold text-teal-200">Review, Approve &amp; Export</h3>
+        <p role="status" className="text-xs text-slate-300">
+          {approved ? `Approved Note · Revision ${review.revision}` : `Draft Note · Revision ${review.revision}`}
+        </p>
+        {!approved && hasBlockingFlags && (
+          <p className="text-xs text-amber-200">
+            Approval is locked until you resolve:{" "}
+            {blockingFlags.map((flag) => `${flag.fieldKey.replaceAll("_", " ")} (${flag.code.toLowerCase().replaceAll("_", " ")})`).join(", ")}.
+          </p>
+        )}
+        {!approved && !hasBlockingFlags && proposal && (
+          <p className="text-xs text-amber-200">Confirm or cancel the proposed correction below to continue.</p>
+        )}
+        {!approved && !hasBlockingFlags && !proposal && hasUndocumentedFields && (
+          <p className="text-xs text-amber-200">Review the undocumented fields. They can stay undocumented if the recording leaves them unanswered.</p>
+        )}
+        <label className="flex items-center text-xs font-medium text-slate-200">
+          <input
+            className="shrink-0 disabled:cursor-default"
+            type="checkbox"
+            disabled={approvalLocked}
+            checked={approved || attested}
+            onChange={(event) => setAttested(event.target.checked)}
+          />
+          <span>
+            I reviewed this clinical note and verified its evidence.
+            {hasUndocumentedFields && " I confirm the remaining fields should be marked as undocumented."}
+          </span>
+        </label>
+        {!approved && (
+          <button
+            type="button"
+            className="btn-primary !py-2 !px-4"
+            disabled={approvalLocked || !attested}
+            onClick={() =>
+              void run(async () => {
+                update(await post<Review>("/approve", {
+                  revision: review.revision,
+                  attested: true,
+                  ...(hasUndocumentedFields ? { acknowledgeUndocumented: true } : {}),
+                }));
+              })
+            }
+          >
+            Approve Operative Note
+          </button>
+        )}
+        {!approved && <p className="text-xs text-slate-300">Approve this revision to enable PDF and PNG export.</p>}
+        <div className="flex flex-wrap items-center gap-2" aria-label="Export operative note" role="group">
+          <button
+            type="button"
+            className="btn-secondary !text-xs !py-1 !px-2.5 flex items-center gap-1.5"
+            disabled={!approved}
+            onClick={() => exportNoteAsPdf(review)}
+            title="Print or Save Note as PDF"
+          >
+            <svg className="h-3.5 w-3.5 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
             </svg>
-            <span>Approved Note · Revision {review.revision}</span>
-          </div>
-
-          {review.case.state === "approved" && review.case.currentRevision === review.revision && (
-            <details className="mt-2 text-xs">
-              <summary className="cursor-pointer font-semibold text-teal-300 hover:text-teal-200">
-                Amend this note (start revision draft)
-              </summary>
-              <form
-                className="mt-3 space-y-3 pt-2 border-t border-teal-500/15"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void run(async () => {
-                    update(await post<Review>("/amend", { revision: review.revision, reason: amendReason }));
-                    setAmendReason("");
-                  });
-                }}
-              >
-                <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Clinical Reason for Amendment
-                  </label>
-                  <input
-                    className="w-full text-xs"
-                    required
-                    maxLength={300}
-                    placeholder="Describe correction or additional findings…"
-                    value={amendReason}
-                    onChange={(event) => setAmendReason(event.target.value)}
-                  />
-                </div>
-                <button className="btn-secondary !text-xs !py-1.5" disabled={busy || !amendReason.trim()}>
-                  Start New Draft Revision
-                </button>
-              </form>
-            </details>
-          )}
+            Export PDF
+          </button>
+          <button
+            type="button"
+            className="btn-secondary !text-xs !py-1 !px-2.5 flex items-center gap-1.5"
+            disabled={!approved}
+            onClick={() => exportNoteAsImage(review)}
+            title="Download Note as High-Resolution PNG Image"
+          >
+            <svg className="h-3.5 w-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            Export Image (PNG)
+          </button>
         </div>
+      </section>
+
+      {approved ? (
+        review.case.state === "approved" && review.case.currentRevision === review.revision && (
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer font-semibold text-teal-300 hover:text-teal-200">
+              Amend this note (start revision draft)
+            </summary>
+            <form
+              className="mt-3 space-y-3 pt-2 border-t border-teal-500/15"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => {
+                  update(await post<Review>("/amend", { revision: review.revision, reason: amendReason }));
+                  setAmendReason("");
+                });
+              }}
+            >
+              <div>
+                <label className="text-xs font-semibold text-slate-300 block mb-1">
+                  Clinical Reason for Amendment
+                </label>
+                <input
+                  className="w-full text-xs"
+                  required
+                  maxLength={300}
+                  placeholder="Describe correction or additional findings…"
+                  value={amendReason}
+                  onChange={(event) => setAmendReason(event.target.value)}
+                />
+              </div>
+              <button className="btn-secondary !text-xs !py-1.5" disabled={busy || !amendReason.trim()}>
+                Start New Draft Revision
+              </button>
+            </form>
+          </details>
+        )
       ) : (
         <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-amber-500/20">
@@ -745,9 +822,9 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
               <svg className="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
-              Clarify Laterality & Conflict Resolution
+              {hasBlockingFlags ? "Resolve Documentation Flags" : "Make a Correction"}
             </h3>
-            <span className="text-[11px] font-mono text-amber-400">Action Required</span>
+            <span className="text-[11px] font-mono text-amber-400">{hasBlockingFlags ? "Action Required" : "Optional"}</span>
           </div>
 
           {proposal ? (
@@ -821,10 +898,21 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
           {proposal ? (
             <form
               className="space-y-3 pt-2"
+              noValidate
               onSubmit={(event) => {
                 event.preventDefault();
+                if (busy) return;
+                const rationale = reason.trim();
+                if (!rationale) {
+                  setError("");
+                  setReasonError(true);
+                  reasonInput.current?.focus();
+                  return;
+                }
                 void run(async () => {
-                  update(await post<Review>(`/corrections/${proposal.id}/confirm`, { revision: review.revision, replacement: side, reason }));
+                  update(await post<Review>(`/corrections/${proposal.id}/confirm`, {
+                    revision: review.revision, replacement: side, reason: rationale,
+                  }));
                   setProposal(null);
                   setAttested(false);
                 });
@@ -835,21 +923,35 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Clinical Attestation Reason
+                <label htmlFor="correction-reason" className="text-xs font-semibold text-slate-300 block mb-1">
+                  Reason for correction (required)
                 </label>
                 <input
+                  id="correction-reason"
+                  ref={reasonInput}
+                  type="text"
                   className="w-full text-xs"
-                  placeholder="e.g., Surgeon confirmed right knee arthroscopy during debrief"
                   value={reason}
                   maxLength={300}
                   required
-                  onChange={(event) => setReason(event.target.value)}
+                  aria-invalid={reasonError}
+                  aria-describedby={reasonError ? "correction-reason-hint correction-reason-error" : "correction-reason-hint"}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                    setReasonError(false);
+                  }}
                 />
+                <p id="correction-reason-hint" className="mt-1 text-xs text-slate-300">Briefly record how you verified the correct surgical side.</p>
+                {reasonError && (
+                  <p id="correction-reason-error" role="alert" className="mt-1 text-xs text-rose-300">
+                    Enter the reason for this correction before confirming it.
+                  </p>
+                )}
+                {error && <p role="alert" className="mt-1 text-xs text-rose-300">{error}</p>}
               </div>
 
               <div className="flex items-center gap-2 pt-1">
-                <button className="btn-primary !text-xs !py-2" disabled={busy || !reason.trim()}>
+                <button type="submit" className="btn-primary !text-xs !py-2" disabled={busy}>
                   Confirm Correction & Update Note
                 </button>
                 <button
@@ -954,33 +1056,6 @@ function CorrectionPanel({ review, update }: { review: Review; update: (review: 
             </details>
           )}
 
-          {/* Final Approval Section */}
-          {review.flags.length === 0 && !proposal && (
-            <div className="pt-4 border-t border-amber-500/20 space-y-3">
-              <label className="flex items-center text-xs font-medium text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={attested}
-                  onChange={(event) => setAttested(event.target.checked)}
-                />
-                I reviewed this clinical note, verified evidence citations, and attest to its accuracy.
-              </label>
-              <button
-                className="btn-primary !py-2.5 !px-5"
-                disabled={busy || !attested}
-                onClick={() =>
-                  void run(async () => {
-                    update(await post<Review>("/approve", { revision: review.revision, attested: true }));
-                  })
-                }
-              >
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                Approve Operative Note (Revision {review.revision})
-              </button>
-            </div>
-          )}
         </div>
       )}
 
@@ -1043,6 +1118,8 @@ function EvidenceReview({
   const [retryingDraft, setRetryingDraft] = useState(false);
   const segments = new Map(review.segments.map((segment) => [segment.id, segment]));
   const isCurrent = review.revision === review.case.currentRevision;
+  const openFlags = review.status === "draft" ? review.flags : [];
+  const hasBlockingFlags = openFlags.some((flag) => flag.severity === "blocking");
   const visibleSegments = review.segments.filter((segment) =>
     segment.text.toLocaleLowerCase().includes(transcriptQuery.trim().toLocaleLowerCase())
   );
@@ -1132,8 +1209,8 @@ function EvidenceReview({
             </div>
             <div className="rounded-xl border border-teal-500/20 bg-slate-900/60 px-4 py-2.5 text-center min-w-[5.5rem]">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Open Flags</span>
-              <span className={`text-base font-bold ${review.flags.length > 0 ? "text-amber-400" : "text-teal-300"}`}>
-                {review.flags.length}
+              <span className={`text-base font-bold ${openFlags.length > 0 ? "text-amber-400" : "text-teal-300"}`}>
+                {openFlags.length}
               </span>
             </div>
             <div className="rounded-xl border border-teal-500/20 bg-slate-900/60 px-4 py-2.5 text-center min-w-[5.5rem]">
@@ -1218,6 +1295,9 @@ function EvidenceReview({
         <a href="#source-audio" className="btn-secondary !text-xs !py-1.5 !px-3">
           Audio Recording Timeline
         </a>
+        <a href="#note-approval" className="btn-secondary !text-xs !py-1.5 !px-3">
+          {review.status === "approved" ? "Export Approved Note" : "Review & Approve"}
+        </a>
         {review.status === "approved" && (
           <>
             <a href="#audience-outputs" className="btn-secondary !text-xs !py-1.5 !px-3 !border-teal-500/40 text-teal-300">
@@ -1245,49 +1325,32 @@ function EvidenceReview({
                     ? "Laterality Discrepancy Flagged"
                     : "Clinical Evidence Review"}
                 </h2>
-                {review.flags.length > 0 && (
+                {hasBlockingFlags && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 animate-pulse">
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400"></span>
-                    CONFLICT DETECTED
+                    REVIEW REQUIRED
                   </span>
                 )}
               </div>
-
-              {/* Note Export Actions */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="btn-secondary !text-xs !py-1 !px-2.5 flex items-center gap-1.5"
-                  onClick={() => exportNoteAsPdf(review)}
-                  title="Print or Save Note as PDF"
-                >
-                  <svg className="h-3.5 w-3.5 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                  </svg>
-                  Export PDF
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary !text-xs !py-1 !px-2.5 flex items-center gap-1.5"
-                  onClick={() => exportNoteAsImage(review)}
-                  title="Download Note as High-Resolution PNG Image"
-                >
-                  <svg className="h-3.5 w-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                  Export Image (PNG)
-                </button>
-              </div>
             </div>
 
+            {review.status === "draft" && (
+              <p className="text-xs text-slate-300">
+                PDF and PNG exports are available after you{" "}
+                <a href="#note-approval" className="font-semibold text-teal-300 underline">
+                  review and approve revision {review.revision}
+                </a>.
+              </p>
+            )}
+
             {/* Flags Alert Box */}
-            {review.flags.length > 0 && (
+            {openFlags.length > 0 && (
               <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-4 space-y-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-300 block">
-                  Discrepancy Requiring Clinician Resolution:
+                  {hasBlockingFlags ? "Documentation flags to review" : "Undocumented fields to confirm"}
                 </span>
                 <ul className="space-y-1 text-xs text-amber-200">
-                  {review.flags.map((flag) => (
+                  {openFlags.map((flag) => (
                     <li key={`${flag.code}-${flag.fieldKey}`} className="capitalize flex items-center gap-2">
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-400"></span>
                       {flag.fieldKey.replaceAll("_", " ")} — {flag.code.toLowerCase().replaceAll("_", " ")}

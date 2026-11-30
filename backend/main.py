@@ -357,12 +357,15 @@ def apply_edits(snapshot: dict, corrections: list[SampleCorrection], edits: list
             fields["side_specific"].update(value=True, sourceKind="clinician", correctionId=change_id)
             touched.add("side_specific")
     flags = [flag for flag in snapshot["flags"] if flag["code"] != "MISSING_REQUIRED" and flag["fieldKey"] not in touched]
-    required = ["procedure", "findings", "complications", "side_specific"]
+    required = {"procedure"}
     if fields["side_specific"]["value"] is True:
-        required.append("laterality")
-    for key in required:
+        required.add("laterality")
+    for key in ("procedure", "findings", "complications", "side_specific", "laterality"):
+        if key == "laterality" and key not in required:
+            continue
         if fields[key]["value"] is None and not any(flag["fieldKey"] == key for flag in flags):
-            flags.append({"code": "MISSING_REQUIRED", "fieldKey": key, "severity": "blocking", "segmentIds": []})
+            code, severity = ("MISSING_REQUIRED", "blocking") if key in required else ("UNDOCUMENTED", "warning")
+            flags.append({"code": code, "fieldKey": key, "severity": severity, "segmentIds": []})
     if fields["side_specific"]["value"] is False and fields["laterality"]["value"] is not None:
         flags.append({"code": "CONFLICTING_SIDE_SCOPE", "fieldKey": "laterality", "severity": "blocking", "segmentIds": []})
     snapshot["flags"] = flags
@@ -605,6 +608,10 @@ class Approval(BaseModel):
     attested: Literal[True]
 
 
+class CaseApproval(Approval):
+    acknowledgeUndocumented: Literal[True] | None = None
+
+
 def lock_case(db: Session, owner: UUID, case_id: UUID) -> Case:
     case = db.scalar(select(Case).where(Case.id == case_id, Case.session_id == owner).with_for_update())
     if case is None:
@@ -761,14 +768,17 @@ def cancel_correction(case_id: UUID, proposal_id: UUID, session: EvaluatorSessio
 
 
 @app.post(PREFIX + "/cases/{case_id}/approve", dependencies=[Depends(same_origin)])
-def approve_case(case_id: UUID, payload: Approval, session: EvaluatorSession = Depends(require_session),
+def approve_case(case_id: UUID, payload: CaseApproval, session: EvaluatorSession = Depends(require_session),
                  db: Session = Depends(db_session)):
     case = lock_case(db, session.id, case_id)
     if case.state == "approved" and case.current_revision_no == payload.revision:
         return sample_review(db, case)
     require_current_draft(case, payload.revision)
-    if sample_review(db, case)["flags"]:
+    flags = sample_review(db, case)["flags"]
+    if any(flag["severity"] == "blocking" for flag in flags):
         raise fail(409, "UNRESOLVED_FLAGS", "Resolve the blocking documentation flags before approval.")
+    if flags and not payload.acknowledgeUndocumented:
+        raise fail(409, "UNDOCUMENTED_REVIEW_REQUIRED", "Confirm that the undocumented fields should remain undocumented.")
     now = datetime.now(UTC)
     get_dictation(db, case).approved_at = now
     case.state, case.updated_at = "approved", now

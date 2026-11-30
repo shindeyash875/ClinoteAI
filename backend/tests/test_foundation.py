@@ -119,7 +119,8 @@ class FoundationTests(unittest.TestCase):
         self.start_session(self.other)
         root = f"/api/v1/cases/{self.create().json()['id']}"
         self.client.post(f"{root}/dictation", json={"fixtureId": "laterality-v1"}, headers={"Idempotency-Key": "dictation"})
-        self.assertEqual(self.client.post(f"{root}/approve", json={"revision": 1, "attested": True}).status_code, 409)
+        blocked = self.client.post(f"{root}/approve", json={"revision": 1, "attested": True, "acknowledgeUndocumented": True})
+        self.assertEqual(blocked.json()["error"]["code"], "UNRESOLVED_FLAGS")
         payload = {"revision": 1, "fieldKey": "laterality", "fixtureId": "laterality-correction-v1"}
         cancelled = self.client.post(f"{root}/corrections", json=payload, headers={"Idempotency-Key": "cancelled"})
         self.assertEqual(cancelled.status_code, 201)
@@ -447,6 +448,31 @@ class FoundationTests(unittest.TestCase):
                 self.assertEqual(response.content, recording)
                 approved_text = "\n".join(f"{row['label']}। {row['value']}" for row in approved.json()["sections"])
                 speech.assert_called_once_with(approved_text, "mr-IN")
+
+    def test_approve_live_note_without_editing_undocumented_fields(self):
+        from evidence import AUDIO
+        from providers import validate_evidence
+
+        self.start_session()
+        segment = {"id": "s", "seq": 0, "text": "An appendectomy was performed.", "startMs": 0, "endMs": 1000}
+        draft = validate_evidence([segment], [{"key": "procedure", "quote": "appendectomy", "segmentId": "s"}])
+        with patch("main.live_available", return_value=True), patch("main.transcribe", return_value=[segment]), patch("main.build_draft", return_value=draft):
+            case = self.client.post("/api/v1/cases", json={"kind": "live"}, headers={"Idempotency-Key": "create"}).json()
+            path = f"/api/v1/cases/{case['id']}"
+            result = self.client.post(f"{path}/live-dictation", content=AUDIO.read_bytes(),
+                                      headers={"Content-Type": "audio/wav", "Idempotency-Key": "record"})
+            self.assertEqual(result.status_code, 200)
+            review = result.json()
+            self.assertEqual({(flag["fieldKey"], flag["severity"]) for flag in review["flags"]},
+                             {("findings", "warning"), ("complications", "warning"), ("side_specific", "warning")})
+            payload = {"revision": 1, "attested": True}
+            missing_ack = self.client.post(f"{path}/approve", json=payload)
+            self.assertEqual(missing_ack.json()["error"]["code"], "UNDOCUMENTED_REVIEW_REQUIRED")
+            approved = self.client.post(f"{path}/approve", json={**payload, "acknowledgeUndocumented": True})
+            self.assertEqual(approved.status_code, 200)
+            note = approved.json()
+            self.assertEqual((note["revision"], note["status"], note["correctionHistory"]), (1, "approved", []))
+            self.assertIsNone(next(field["value"] for field in note["fields"] if field["key"] == "complications"))
 
     def test_sarvam_timeout_preserves_audio_for_retry(self):
         from evidence import AUDIO
