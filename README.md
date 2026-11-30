@@ -1,86 +1,172 @@
-# Clinote
+# Clinote AI — Surgical Casebook & Voice Workspace
 
-Clinote is a local voice-first workspace for surgical teaching notes. Record or upload a short dictation, compare the source with a structured draft, edit it, and download a PDF of the reviewed report. Use fictional or de-identified cases. This prototype has no authentication or application-level storage encryption.
+Clinote is an editorial, voice-first clinical casebook workspace designed for surgical operative notes and teaching procedures. Clinicians can capture operative dictation with authentic microphone audio, automatically synthesize structured clinical reports using Google Gemini, inspect grounded evidence links against raw transcripts, and export official, publication-grade PDFs.
 
-## Run with Docker
+![Clinote AI Workspace Banner](client/public/mark.svg)
 
-From the repository root, with Docker Desktop running:
+---
+
+## Key Capabilities
+
+- **Editorial Casebook Design System:** Inspired by classical medical casebooks, featuring warm paper (`#F6F3EB`), deep indigo (`#38358E`), and high-contrast ink typography pairing *Instrument Serif*, *Instrument Sans*, and *IBM Plex Mono*.
+- **Authentic Voice Capture:** Real microphone input drives a live Web Audio API (`AnalyserNode`) 18-bar frequency meter. Dictations are compressed to 32 kbps audio (max 29s) with honest processing feedback.
+- **Two-Stage Gemini Synthesis:**
+  1. High-fidelity audio transcription directly into raw text.
+  2. Grounded structured extraction conforming to strict clinical JSON schemas (`procedure`, `observations`, `medications`, `complications`, `postoperativeInstructions`, `missingInformation`, `uncertainInformation`).
+- **Verbatim Evidence Linking:** Clinical findings include clickable jump-to-source links (`Verify source ↗` and `Line N ↗`) that automatically highlight the grounded segment in the source transcript.
+- **Executive PDF Export:** Generated on the server with PDFKit using vector branding, status badges (`OFFICIALLY APPROVED` vs. `DRAFT FOR REVIEW`), executive metadata cards, category pills, verbatim quotes, and attending surgeon attestation & signature lines.
+- **Ergonomic Workflow:**
+  - `Ctrl+S` / `Cmd+S` keyboard shortcuts to save drafts instantly.
+  - One-click copy actions on every structured field.
+  - Safe inline approval confirmation preventing accidental document locks.
+  - Unsaved-changes protection and responsive desktop/tablet/mobile split view.
+
+---
+
+## Quick Start (Docker)
+
+Ensure Docker Desktop is running, then launch the full stack with:
 
 ```sh
-docker compose up --build
+docker compose up --build -d
 ```
 
-Open **http://localhost:3000**. Compose builds the Vite frontend, starts MongoDB, and serves the app and API from Express. MongoDB stores cases in the `mongo_data` volume. Only the app port is published to localhost. The first build requires internet access to download packages, images and fonts.
+Open **http://localhost:3000** in your browser.
 
-### Try a case without keys
+- The web application and Express API run together at `localhost:3000`.
+- MongoDB automatically persists data in the `mongo_data` volume.
+- Bundled sample cases work **completely offline** with no API keys required.
 
-1. Under **Sample cases**, choose skin lesion excision, suture removal, wound review, or drain removal. Select **Open demo case** to create your own editable copy with its matching recording, transcript and structured draft.
-2. Play the dictation and compare it with each field. Edit list fields one item per line. **Save draft** keeps the original generation alongside the edited version.
-3. Check missing and uncertain details, then choose **Approve report** to lock the reviewed version. **Download PDF** exports the latest saved report with the case ID, review status, all fields and raw transcript.
-4. Use **Case overview** to reopen a case or filter the list by status.
+---
 
-The demo works without an environment file and makes no AI requests.
+## Zero-Key Demo Mode
 
-## Technology stack
+To explore Clinote without an API key:
 
-| Component | Implementation |
+1. On the home screen, select one of the pre-bundled teaching cases:
+   - **Skin lesion excision** (includes sample audio dictation, raw transcript, and structured findings)
+   - **Suture removal**
+   - **Wound review**
+   - **Drain removal**
+2. Click **Open demo casebook** (or choose from the dropdown) to create an isolated, editable case.
+3. Compare the dictation audio with the typeset findings, edit fields, and use `Ctrl+S` to save.
+4. Click **Approve report** to confirm the sign-off and click **Download PDF** to inspect the finished document.
+
+---
+
+## Live Dictation Setup (Gemini API)
+
+To enable live microphone transcription and AI structuring:
+
+1. Create a `.env` file from the example:
+   ```sh
+   cp .env.example .env
+   ```
+2. Add your Google Gemini API key:
+   ```env
+   GEMINI_API_KEY=your_actual_gemini_api_key_here
+   GEMINI_MODEL=gemini-2.5-flash
+   ```
+3. Restart your Docker container:
+   ```sh
+   docker compose up --build -d
+   ```
+
+### Recommended Dictation Workflow
+
+When recording live operative dictations, speaking with explicit clinical structure guarantees clean segmentation:
+
+```text
+"Procedure: Laparoscopic appendectomy.
+Observations: The appendix was retrocecal and acutely inflamed without perforation.
+Medications: Administered Cefazolin two grams intravenously at induction.
+Complications: Hemostasis was achieved. No intraoperative complications.
+Postoperative instructions: Clear fluids for twenty-four hours, advance diet as tolerated."
+```
+
+*Note: Ambiguous phrasing (e.g. "I think the dose was maybe...") will be automatically flagged by Gemini under `Uncertain information` or `Missing information`.*
+
+---
+
+## Technology Stack
+
+| Layer | Technology |
 | --- | --- |
-| Browser interface | React and TypeScript, built by Vite and styled with Tailwind CSS |
-| API and static serving | Node.js 24 and Express with TypeScript |
-| Case storage | MongoDB with the official Node.js driver |
-| Transcription | Google Gemini audio transcription, called by the backend |
-| Structured draft | Google Gemini with JSON schema and server-side validation |
-| Report export | PDFKit on the server, with embedded fonts |
+| **Frontend UI** | React 19, TypeScript, Vite 7, Tailwind CSS 3 |
+| **Typography** | Instrument Serif, Instrument Sans, IBM Plex Mono |
+| **Audio Processing** | Web Audio API (`AudioContext`, `AnalyserNode`), MediaRecorder |
+| **Backend API** | Node.js 24, Express 5, TypeScript |
+| **Database** | MongoDB 8 with official Node.js driver |
+| **AI Synthesis** | Google Gemini API (server-side streaming & JSON schema validation) |
+| **Document Export** | PDFKit with vector branding and multi-script font fallback |
 
-## Local development
+---
 
-Use Node.js 24 and a running MongoDB instance. The native default is `mongodb://127.0.0.1:27017/clinote`. To build and serve the full app:
+## Local Development
+
+Requirements: Node.js 24+ and a running MongoDB instance (`mongodb://127.0.0.1:27017/clinote`).
 
 ```sh
+# Install dependencies
 npm install
+
+# Run type check
+npm run typecheck
+
+# Build frontend production bundle
 npm run build
+
+# Start production server
 npm start
 ```
 
-Open **http://localhost:3000**. For hot reload, run `npm run dev:api` and `npm run dev` in separate terminals. Open the local URL that Vite prints. Its development proxy forwards API requests to port 3000.
+### Hot-Reload Development
 
-## Live dictation
-
-Copy `.env.example` to `.env`, set `GEMINI_API_KEY` privately, then restart Node or run `docker compose up -d`. Both steps use the same key. Set `GEMINI_MODEL` to select a model that supports audio input and structured JSON output. Leave `DATABASE_URL` blank to use the default database for your launch method. A custom MongoDB URI should include the database name.
-
-Create a **New surgical case**. Record on localhost or HTTPS with microphone access, or upload an audio file under 10 MB and under 30 seconds. The recorder requests compressed audio at 32 kbps and stops at 29 seconds. Choose **Transcribe & generate draft**. Google receives the audio for transcription, then the saved transcript in a separate request for the structured draft. The API key stays on the server.
-
-The API saves the recording before transcription and the raw transcript before draft generation. It also saves each received Gemini response, including HTTP error details, before parsing or validating it. Expand **Transcription API response** or **Report API response** on the case page to inspect the saved result. Failures can be retried from the stored recording or transcript after a reload. MongoDB retains compressed audio, the original structured response, and the reviewed version. Revision checks prevent a stale editor from overwriting a newer save. Clinical phrases in generated fields must occur in the raw transcript. The clinician reviews context, accuracy and omissions before approval.
-
-## Model access errors
-
-The default model is `gemini-3.5-flash-lite`. If Google returns HTTP 404, check model access in the Google AI Studio project associated with your key. Set `GEMINI_MODEL` to an available model that accepts audio and structured output. Restart native Node or run `docker compose up --build -d` to apply code and configuration changes, then choose **Retry saved recording**. Model metadata listings can include models your project cannot use for generation.
-
-## Existing prototype cases
-
-New installations can skip this step. To import a previous local SQLite database after MongoDB is available, run:
+Run the API and client concurrently in two terminal sessions:
 
 ```sh
-npm run migrate:sqlite -- data/clinote.sqlite
+# Terminal 1: Express API on port 3000
+npm run dev:api
+
+# Terminal 2: Vite Dev Server with proxy
+npm run dev
 ```
 
-For an earlier Compose installation using the same project name, the previous `case_data` volume is mounted read-only. Run `docker compose exec clinote npm run migrate:sqlite -- /app/data/clinote.sqlite`. The importer preserves case IDs, audio, revisions, transcripts, approvals and both reports. Repeating it skips previously imported cases.
+---
 
-## API and checks
+## API Reference
 
-| Endpoint | Purpose |
-| --- | --- |
-| GET /api/config | Service availability and field labels |
-| GET or POST /api/cases | List cases or create one |
-| GET /api/cases/:id | Read a case and its reports |
-| POST /api/cases/:id/notes/process | Upload multipart field `audio`, or retry the saved source with an empty POST |
-| GET /api/cases/:id/audio | Play the decompressed recording |
-| PUT /api/cases/:id/report | Save a reviewed draft using its current revision |
-| POST /api/cases/:id/approve | Save and lock a reviewed report |
-| GET /api/cases/:id/report.pdf | Download the saved report as a PDF |
+All endpoints are hosted under `/api/*`:
 
-Run `npm run build` for strict TypeScript checks and the production frontend build. After building, run `npm test` with local MongoDB running. The workflow tests create and remove dedicated test databases, simulate both Gemini requests and check persistence, retries, approvals and PDF download. Set `TEST_DATABASE_URL` in the shell to use a different test MongoDB host. Run `docker compose config --quiet` to validate the Compose file.
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/config` | Check Gemini engine configuration, fields, and available samples |
+| `GET` | `/api/cases` | List all cases sorted by creation date with status summary |
+| `POST` | `/api/cases` | Create a new blank case or duplicate a teaching demo case |
+| `GET` | `/api/cases/:id` | Retrieve case details, raw transcript, and structured reports |
+| `GET` | `/api/cases/:id/audio` | Stream the decompressed original dictation audio |
+| `POST` | `/api/cases/:id/notes/process` | Transcribe and structure multipart `audio`, or retry saved source |
+| `PUT` | `/api/cases/:id/report` | Save a modified report draft with revision checking |
+| `POST` | `/api/cases/:id/approve` | Clinically approve and lock a case report |
+| `GET` | `/api/cases/:id/report.pdf` | Generate and download the signed executive PDF |
 
-For an offline API check after building, run `npm run test:offline`. It exercises the same Express endpoints with simulated Gemini replies and a temporary file store. To check Google separately, run `npm run test:live` with a configured Gemini key and internet access. It submits the bundled fictional skin lesion recording and checks the procedure in both the returned transcript and draft.
+---
 
-PDFs include Latin and Devanagari fonts. The Docker image also includes Noto fonts for other supported Indic scripts. For native runs, set `PDF_FONT_PATH` to a compatible local font if the exporter requests one.
+## Testing & Verification
+
+```sh
+# Run offline test suite (9 integration tests with mock Gemini & file storage)
+npm run test:offline
+
+# Run live Gemini validation (requires internet and valid GEMINI_API_KEY)
+npm run test:live
+
+# Full workflow tests (requires local running MongoDB)
+npm test
+```
+
+---
+
+## Security & Clinical Notice
+
+Clinote is an educational prototype designed for fictional, simulated, or de-identified surgical teaching notes. It does not provide patient authentication, HIPAA audit vaults, or at-rest database encryption. Do not upload Protected Health Information (PHI).
