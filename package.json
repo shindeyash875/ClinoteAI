@@ -1,0 +1,37 @@
+{
+  "name": "clinote",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "node --watch --env-file-if-exists=.env server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "start": "node --env-file-if-exists=.env server/index.ts",
+    "migrate:sqlite": "node --env-file-if-exists=.env server/import-sqlite.ts",
+    "test": "node --test tests/*.test.js",
+    "test:offline": "node --import ./tests/offline-mode.js --test tests/*.test.js",
+    "test:live": "node --env-file-if-exists=.env tests/gemini-live.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mongodb": "^6.17.0",
+    "pdfkit": "^0.17.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "@fontsource/noto-sans-devanagari": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^24.0.0",
+    "@types/pdfkit": "^0.17.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.2"
+  }
+}
