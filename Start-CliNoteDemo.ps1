@@ -106,7 +106,7 @@ try {
     Push-Location -LiteralPath $backend
     try {
         & $Python -m alembic upgrade head
-        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the demo database schema.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the CliNote AI database schema.' }
     } finally { Pop-Location }
 
     $apiProcess = Start-Process -FilePath $Python -ArgumentList '-m','uvicorn','main:app','--host','127.0.0.1','--port',"$ApiPort" -WorkingDirectory $backend -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $runtime 'api-error.log')
@@ -122,12 +122,12 @@ try {
         } catch {}
         Start-Sleep -Milliseconds 350
     }
-    if (!$ready) { throw 'The demo did not start. Check the logs in .local-demo.' }
+    if (!$ready) { throw 'CliNote AI did not start. Check the logs in .local-demo.' }
     Write-Output "CliNote AI is ready at $webOrigin"
     if (!$CheckOnly) {
-        Write-Output 'Keep this terminal open. Press Ctrl+C to stop the demo.'
+        if ($Live) { Write-Output 'Keep this terminal open. Press Ctrl+C to stop CliNote AI.' } else { Write-Output 'Keep this terminal open. Press Ctrl+C to stop the sample workspace.' }
         while (!$apiProcess.HasExited -and !$webProcess.HasExited) { Start-Sleep -Seconds 1 }
-        throw 'A demo process stopped. Check the logs in .local-demo.'
+        throw 'A CliNote AI process stopped. Check the logs in .local-demo.'
     }
 }
 finally {
