@@ -4,3 +4,8 @@
 data/
 node_modules/
 dist/
+.local-demo/
+backend/
+frontend/
+__pycache__/
+*.sqlite3

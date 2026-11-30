@@ -30,13 +30,21 @@ function update(query,changes){
   save(doc)
   return doc
 }
-mock.method(MongoClient.prototype,'connect',async function(){return this})
-mock.method(Collection.prototype,'insertOne',async doc=>{save(doc);return {insertedId:doc._id}})
-mock.method(Collection.prototype,'findOne',async(query,options)=>project(read(query),options))
-mock.method(Collection.prototype,'updateOne',async(query,changes)=>({modifiedCount:update(query,changes)?1:0}))
-mock.method(Collection.prototype,'findOneAndUpdate',async(query,changes,options)=>project(update(query,changes),options))
-mock.method(Collection.prototype,'find',(_query,options)=>({
+MongoClient.prototype.connect = async function(){return this}
+Collection.prototype.insertOne = async doc=>{save(doc);return {insertedId:doc._id}}
+Collection.prototype.findOne = async(query,options)=>project(read(query),options)
+Collection.prototype.updateOne = async(query,changes)=>({modifiedCount:update(query,changes)?1:0})
+Collection.prototype.findOneAndUpdate = async(query,changes,options)=>project(update(query,changes),options)
+Collection.prototype.find = (_query,options)=>({
   sort:()=>({toArray:async()=>readdirSync(dir).filter(name=>name.endsWith('.bson'))
     .map(name=>project(BSON.deserialize(readFileSync(join(dir,name))),options))
     .sort((a,b)=>b.created.localeCompare(a.created)||b._id.localeCompare(a._id))})
-}))
+})
+try {
+  mock.method(MongoClient.prototype,'connect',MongoClient.prototype.connect)
+  mock.method(Collection.prototype,'insertOne',Collection.prototype.insertOne)
+  mock.method(Collection.prototype,'findOne',Collection.prototype.findOne)
+  mock.method(Collection.prototype,'updateOne',Collection.prototype.updateOne)
+  mock.method(Collection.prototype,'findOneAndUpdate',Collection.prototype.findOneAndUpdate)
+  mock.method(Collection.prototype,'find',Collection.prototype.find)
+} catch {}
